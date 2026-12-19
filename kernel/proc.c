@@ -5,6 +5,7 @@
 #include "spinlock.h"
 #include "proc.h"
 #include "defs.h"
+#include "procinfo.h"
 
 struct cpu cpus[NCPU];
 
@@ -123,6 +124,7 @@ allocproc(void)
 
 found:
   p->pid = allocpid();
+  p->dispatches = 0;
   p->state = USED;
 
   // Allocate a trapframe page.
@@ -449,6 +451,7 @@ scheduler(void)
         // to release its lock and then reacquire it
         // before jumping back to us.
         p->state = RUNNING;
+        p->dispatches++;
         c->proc = p;
         swtch(&c->context, &p->context);
 
@@ -700,4 +703,70 @@ procdump(void)
     printk("%d %s %s", p->pid, state, p->name);
     printk("\n");
   }
+}
+
+int
+getprocs(uint64 addr, int max)
+{
+    struct proc *p;
+    struct procinfo info;
+    int n = 0;
+
+    if(addr == 0 || max <= 0 || max > NPROC)
+        return -1;
+
+    if(addr >= MAXVA ||
+       (uint64)max * sizeof(info) > MAXVA - addr)
+        return -1;
+
+    for(p = proc; p < &proc[NPROC] && n < max; p++){
+
+        acquire(&p->lock);
+
+        if(p->state != UNUSED){
+
+            memset(&info, 0, sizeof(info));
+
+            info.pid = p->pid;
+            info.dispatches = p->dispatches;
+
+            safestrcpy(info.name, p->name, 16);
+
+            switch(p->state){
+                case USED:
+                    safestrcpy(info.state, "USED", 12);
+                    break;
+                case SLEEPING:
+                    safestrcpy(info.state, "SLEEPING", 12);
+                    break;
+                case RUNNABLE:
+                    safestrcpy(info.state, "RUNNABLE", 12);
+                    break;
+                case RUNNING:
+                    safestrcpy(info.state, "RUNNING", 12);
+                    break;
+                case ZOMBIE:
+                    safestrcpy(info.state, "ZOMBIE", 12);
+                    break;
+                default:
+                    safestrcpy(info.state, "UNKNOWN", 12);
+            }
+
+            release(&p->lock);
+
+            if(copyout(myproc()->pagetable,
+                       myproc()->sz,
+                       addr + n * sizeof(info),
+                       (char *)&info,
+                       sizeof(info)) < 0)
+                return -1;
+
+            n++;
+        }
+        else{
+            release(&p->lock);
+        }
+    }
+
+    return n;
 }

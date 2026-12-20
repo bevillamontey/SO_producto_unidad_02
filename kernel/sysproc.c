@@ -6,6 +6,7 @@
 #include "spinlock.h"
 #include "proc.h"
 #include "vm.h"
+#include "meminfo.h"
 
 uint64
 sys_exit(void)
@@ -121,4 +122,24 @@ sys_getprocs(void)
     argint(1, &max);
 
     return getprocs(addr, max);
+}
+
+uint64
+sys_meminfo(void)
+{
+  uint64 addr; // Puntero de usuario a struct meminfo
+  struct meminfo info;
+  struct proc *p = myproc();
+
+  argaddr(0, &addr);
+
+  info.page_size = PGSIZE; // Definido como 4096 en kernel/riscv.h
+  info.free_frames = kcountfree();
+  info.free_mem = info.free_frames * PGSIZE;
+  info.proc_size = p->sz;
+
+  if(copyout(p->pagetable, addr, addr, (char *)&info, sizeof(info)) < 0)
+    return -1;
+
+  return 0;
 }

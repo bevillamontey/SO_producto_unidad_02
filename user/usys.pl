@@ -45,3 +45,4 @@ entry("pause");
 entry("uptime");
 entry("sync");
 entry("getprocs");
+entry("meminfo");
